@@ -1,37 +1,31 @@
-# Myntra Bulk-Listing Automation
+# Shopify-to-Myntra Bulk-Listing Automation
 
-Turn a **Shopify product CSV export** + the **Myntra DIY saree template** into a
-**ready-to-upload, Myntra-accepted** sheet — with images hosted as Myntra-compliant
-`.jpg` URLs — deterministically, and let a non-technical teammate do it from a browser.
+A practical listing workflow that turns a **Shopify product CSV export** and the **Myntra DIY saree template** into a validated Myntra upload workbook. It combines a deterministic Python pipeline with a lightweight browser app, so a non-technical operator can generate sheets, review seller-controlled attributes, preview listings, and work through Myntra rejection files.
 
-Built for **Ijor** (ethnic wear). Current listing scope: **sarees**.
+Built for **Ijor**. Current marketplace and product scope: **Myntra saree listings**.
 
-The project ships in two layers, both live:
+## What the project does
 
-- **The pipeline** (`run.py`, `src/core` + `src/myntra`) — the deterministic CLI that
-  reads Shopify, maps to Myntra, validates vocabulary, converts + hosts images, and
-  writes the upload sheet.
-- **The web app** (`src/web`, "Marigold Ops") — a FastAPI + htmx UI wrapping the
-  pipeline so non-technical teammates can **Generate** upload sheets and **Fix** rows
-  Myntra rejected, without touching code, Python, or AWS. Runs on a create-when-needed
-  Spot EC2 server built by **Terraform + Ansible**, shipped by a GitHub Actions → ECR CI/CD pipeline.
+- **Generate:** map Shopify product data into Myntra's template, apply explicit pricing and business rules, validate controlled vocabulary, and produce an upload workbook.
+- **Prepare images:** convert product images to Myntra-compliant JPG files and optionally host them on S3 so the workbook contains `.jpg` URLs.
+- **Review before upload:** keep seller-decided attributes blank until a person chooses from Myntra's allowed dropdown values; preview the resulting listing before submission.
+- **Handle rejections:** classify Myntra rejection formats, explain errors, and regenerate only the corrections supported by explicit rules. Human review remains in the loop.
+- **Run the workflow in a browser:** the FastAPI + htmx app wraps the same pipeline. Terraform and Ansible provision its AWS environment on demand; GitHub Actions handles CI/CD.
 
-> **Status:** generated files are **accepted by Myntra end-to-end** — a batch uploaded
-> via this pipeline reached `CATALOGING_IN_PROGRESS` (SKUs created). Every upload error
-> encountered has been diagnosed and fixed (see
-> [Myntra upload requirements](#myntra-upload-requirements-hard-won)). The web app runs
-> on AWS behind an SSM port forward (AWS IAM is the only gate) with Gemini-backed error
-> explanation enabled; its server is
-> **created on demand and deleted after use** (all infrastructure is code, under `infra/`).
-> **222 tests pass.**
+## Architecture and guardrails
 
-> **Guiding principle:** the pipeline **guesses nothing.** All column mapping, pricing,
-> and validation is plain code. Any value that doesn't match Myntra's allowed dropdown
-> list is **flagged in a report, never silently written.** HSN codes are **learned from
-> the user once and reused**, never invented. The **12 attributes Myntra builds the public
-> title and description from are left blank with live dropdowns for the seller to choose**
-> — the machine never picks them. The one LLM in the system (Gemini) only **explains**
-> rejection errors in plain English — it never fixes, guesses, or supplies a value.
+| Layer | Responsibility |
+|---|---|
+| Python pipeline | Deterministic ingestion, mapping, pricing, vocabulary checks, image conversion, workbook generation |
+| Browser app | Generate and fix workflows, HSN review, duplicate-generation protection, listing preview, seller attribute entry |
+| AWS infrastructure | S3 image hosting and state, SSM-based access, disposable EC2 runtime |
+| Human control | Seller chooses marketplace attributes; uncertain values are flagged; Gemini explains errors but does not choose values or apply fixes |
+
+> **Operating principle:** the system does not invent catalog data. Values outside Myntra's allowed vocabulary are flagged, HSN codes are reviewed and learned from the operator, and the 12 seller-decided attributes are left for a human to complete. Gemini is explain-only; automatic corrections come only from explicit, human-authored rules.
+
+> **Current status:** a generated batch reached `CATALOGING_IN_PROGRESS` (SKUs created). The README's Tests section reports **226 tests**. The deployed web app is accessed through an AWS SSM port forward; its EC2 server is created when needed and removed after use.
+
+Built with Python, FastAPI, htmx, AWS, Terraform, Ansible, GitHub Actions, and optional Google Gemini Flash for rejection explanations.
 
 ---
 
